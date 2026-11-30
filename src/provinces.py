@@ -28,11 +28,12 @@ def months_present(sub: pd.DataFrame, start: str, end: str) -> pd.Series:
     return w.groupby(["GEO", "Products"]).size()
 
 
-def main() -> None:
-    df = load_raw()
-    sub = df[df["Products"].isin(STAPLES)].copy()
-    assert (sub["UOM"] == "Dollars").all(), "Unexpected unit of measure"
+def completeness_coverage(sub: pd.DataFrame, geos) -> tuple[pd.DataFrame, list, str, str]:
+    """Apply the completeness rule. `sub` is the staples-only raw-format frame.
 
+    A geography is kept only if all staples have a non-missing price in all
+    12 months of 2021 and in all 12 of the latest 12 months.
+    """
     latest = sub.loc[sub["VALUE"].notna(), "REF_DATE"].max()
     window_start = (pd.Period(latest, "M") - 11).strftime("%Y-%m")
 
@@ -40,7 +41,7 @@ def main() -> None:
     recent = months_present(sub, window_start, latest)
 
     rows = []
-    for geo in df["GEO"].unique():  # table order: Canada, provinces east to west, territories
+    for geo in geos:
         b = base.get(geo, pd.Series(dtype=int))
         r = recent.get(geo, pd.Series(dtype=int))
         full_b = sorted(p for p in STAPLES if b.get(p, 0) == 12)
@@ -59,8 +60,10 @@ def main() -> None:
                      "kept": kept, "reason_excluded": reason})
     cov = pd.DataFrame(rows)
     kept_geos = cov.loc[cov["kept"], "geo"].tolist()
-    assert "Canada" in kept_geos, "Canada failed the completeness rule"
+    return cov, kept_geos, window_start, latest
 
+
+def provinces_tidy(sub: pd.DataFrame, kept_geos: list) -> pd.DataFrame:
     s = sub[sub["GEO"].isin(kept_geos) & (sub["REF_DATE"] >= "2021-01")]
     out = pd.DataFrame({
         "ref_date": pd.to_datetime(s["REF_DATE"] + "-01").dt.strftime("%Y-%m-%d"),
@@ -71,6 +74,18 @@ def main() -> None:
     }).sort_values(["geo", "product", "ref_date"]).reset_index(drop=True)
     assert not out.duplicated(["ref_date", "geo", "product"]).any()
     assert out["price_cad"].notna().all()
+    return out
+
+
+def main() -> None:
+    df = load_raw()
+    sub = df[df["Products"].isin(STAPLES)].copy()
+    assert (sub["UOM"] == "Dollars").all(), "Unexpected unit of measure"
+
+    cov, kept_geos, _window_start, _latest = completeness_coverage(sub, df["GEO"].unique())
+    assert "Canada" in kept_geos, "Canada failed the completeness rule"
+
+    out = provinces_tidy(sub, kept_geos)
 
     OUT.parent.mkdir(parents=True, exist_ok=True)
     COVERAGE.parent.mkdir(parents=True, exist_ok=True)
