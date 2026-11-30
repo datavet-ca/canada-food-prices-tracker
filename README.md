@@ -134,4 +134,4 @@ Or step by step: `python src/download.py`, `python src/clean.py`, `python src/pr
 ---
 
 Built with the help of an AI assistant; analysis decisions and review by Sebastian Garcia.
-Licence: [MIT](LICENSE) for the code. Data: Statistics Canada Open Licence.
+Licence: [MIT](LICENSE) for the code. Data: Statistics Canada Open Licence (see [NOTICE](NOTICE)).
